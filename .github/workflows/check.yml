@@ -1,0 +1,35 @@
+name: check repository
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-26.04
+    container: archlinux:base-devel
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: install tools
+        run: pacman -Syu --noconfirm --needed actionlint devtools jq nvchecker shellcheck
+
+      - name: check out repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: run checks
+        run: |
+          shellcheck scripts/*.sh
+          actionlint
+          useradd --create-home builder
+          chown -R builder:builder "$GITHUB_WORKSPACE"
+          runuser -u builder -- bash scripts/prepare-aur.test.sh
