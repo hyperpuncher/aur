@@ -12,7 +12,7 @@ license=(
 	'MIT-0'
 	'GPL-3.0-or-later WITH GCC-exception-3.1'
 )
-depends=('glibc' 'gcc-libs' 'vulkan-icd-loader' 'vulkan-driver')
+depends=('glibc' 'libgcc' 'libstdc++' 'vulkan-icd-loader' 'vulkan-driver')
 optdepends=(
 	'curl: model downloads'
 	'alsa-lib: microphone capture through ALSA'
