@@ -23,16 +23,17 @@ for template in */PKGBUILD.in; do
 	current=$(jq -r --arg name "$package" \
 		'[.results[] | select(.Name == $name)][0].Version // "0-1"' <<< "$published")
 	version=${current%-*}
+	published_version=${version#*:}
 	revision=${current##*-}
 	pkgbuild="$directory/PKGBUILD"
-	sed -e "s/@VERSION@/${version#*:}/g" -e "s/^pkgrel=.*/pkgrel=$revision/" \
+	sed -e "s/@VERSION@/$published_version/g" -e "s/^pkgrel=.*/pkgrel=$revision/" \
 		"$template" > "$pkgbuild"
 	cp "$package/.nvchecker.toml" "$directory/"
 	# pkgctl's spinner fails with TERM=dumb, including in headless CI.
 	TERM=xterm pkgctl version upgrade --no-update-checksums "$directory"
 
-	metadata=$(bash -c 'source "$1"; printf "%s\t%s" "$url" "${_release:-v$pkgver}"' bash "$pkgbuild")
-	IFS=$'\t' read -r url tag <<< "$metadata"
+	metadata=$(bash -c 'source "$1"; printf "%s\t%s\t%s" "$pkgver" "$url" "${_release:-v$pkgver}"' bash "$pkgbuild")
+	IFS=$'\t' read -r next_version url tag <<< "$metadata"
 	if [[ ! $url =~ ^https://github.com/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/?$ ]]; then
 		printf 'template url must identify a GitHub repository: %s\n' "$template" >&2
 		exit 1
@@ -55,10 +56,12 @@ for template in */PKGBUILD.in; do
 			printf 'missing or invalid upstream checksum: %s\n' "$filename" >&2
 			exit 1
 		fi
-		if [[ ! -f $downloads/$filename ]]; then
-			gh release download "$tag" --repo "$repo" --pattern "$filename" --dir "$downloads"
+		if [[ $next_version != "$published_version" ]]; then
+			if [[ ! -f $downloads/$filename ]]; then
+				gh release download "$tag" --repo "$repo" --pattern "$filename" --dir "$downloads"
+			fi
+			printf '%s  %s\n' "$checksum" "$downloads/$filename" | sha256sum --check
 		fi
-		printf '%s  %s\n' "$checksum" "$downloads/$filename" | sha256sum --check
 		sed -i "s/@SHA256_${architecture^^}@/$checksum/g" "$pkgbuild"
 	done < <(bash -c '
 		source "$1"

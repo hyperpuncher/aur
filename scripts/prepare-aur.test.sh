@@ -9,7 +9,7 @@ trap 'rm -rf -- "$work"' EXIT
 mkdir "$work/repo" "$work/bin" "$work/release"
 for template in "$root"/*/PKGBUILD.in; do bash -n "$template"; done
 cp -a "$root"/nemo-speech-cpu{,-nightly}-bin "$work/repo/"
-export TEST_RELEASE_DIR="$work/release" TEST_AUR_INFO="$work/aur.json"
+export TEST_RELEASE_DIR="$work/release" TEST_AUR_INFO="$work/aur.json" TEST_DOWNLOAD_LOG="$work/downloads.log"
 export TERM=dumb
 
 # Only remote boundaries are replaced; pkgctl, nvchecker, and makepkg are real.
@@ -39,11 +39,13 @@ while (( $# )); do
 	esac
 	shift
 done
+printf '%s %s %s\n' "$repo" "$tag" "$pattern" >> "$TEST_DOWNLOAD_LOG"
 cp "$TEST_RELEASE_DIR/$repo/$tag/$pattern" "$directory/"
 GH
 chmod +x "$work/bin/curl" "$work/bin/gh"
 
 prepare() {
+	: > "$TEST_DOWNLOAD_LOG"
 	(cd "$work/repo"; PATH="$work/bin:$PATH" bash "$root/scripts/prepare-aur.sh" "$work/output")
 }
 
@@ -92,8 +94,10 @@ for template in "$work/repo"/*/PKGBUILD.in; do
 		done
 	)
 done
+grep -Fxq 'NVIDIA/NeMo-Speech.cpp v0.2.1 nemo-speech-0.2.1-linux-x86_64-cpu.tar.gz' "$TEST_DOWNLOAD_LOG"
+if grep -Fq 'nemo-speech-nightly-' "$TEST_DOWNLOAD_LOG"; then exit 1; fi
 cp -a "$work/output" "$work/expected"
-printf 'ok: published revisions preserved; pkgctl resets a new upstream version to 1\n'
+printf 'ok: published revisions preserved; unchanged tarballs skipped; new upstream version resets pkgrel to 1\n'
 
 reject() {
 	if prepare > "$work/failure.log" 2>&1; then
@@ -111,7 +115,7 @@ cp "$manifest" "$work/checksums"
 printf '' > "$manifest"
 reject 'missing or invalid upstream checksum'
 cp "$work/checksums" "$manifest"
-asset="$work/release/NVIDIA/NeMo-Speech.cpp/nightly/nemo-speech-nightly-linux-x86_64-cpu.tar.gz"
+asset="$work/release/NVIDIA/NeMo-Speech.cpp/v0.2.1/nemo-speech-0.2.1-linux-x86_64-cpu.tar.gz"
 cp "$asset" "$work/archive"
 printf 'corrupt\n' >> "$asset"
 reject 'computed checksum did NOT match'
@@ -126,6 +130,7 @@ snapshot="$work/output/nemo-speech-cpu-nightly-bin"
 	# shellcheck source=/dev/null
 	source "$snapshot/PKGBUILD"
 	[[ $pkgver == 20261029.203448 && $pkgrel == 1 && ${source_aarch64[0]} == *"$pkgver"*::* ]]
+	grep -Fxq 'NVIDIA/NeMo-Speech.cpp nightly nemo-speech-nightly-linux-x86_64-cpu.tar.gz' "$TEST_DOWNLOAD_LOG"
 )
 cp "$snapshot/PKGBUILD" "$snapshot/.SRCINFO" "$snapshot/.nvchecker.toml" "$work/expected/nemo-speech-cpu-nightly-bin/"
 diff -r "$work/expected" "$work/output"
