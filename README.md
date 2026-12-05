@@ -9,9 +9,9 @@ unchanged recipes are not pushed.
 
 ## maintenance
 
-- `<package-name>/PKGBUILD.in`: package instructions
-- `<package-name>/.nvchecker.toml`: upstream version checks
-- placeholders: `@VERSION@`, `@SHA256_X86_64@`, `@SHA256_AARCH64@`
+- `<package-name>/PKGBUILD.in`: release package templates (with `.nvchecker.toml`)
+- `<package-name>/PKGBUILD`: VCS (`-git`) or static packages (published only when packaging changes; no daily `pkgver` bumps)
+- placeholders for `.in` templates: `@VERSION@`, `@SHA256_X86_64@`, `@SHA256_AARCH64@`
 - templates keep `pkgrel=1`; published revisions are managed automatically
 - publication: daily at 06:23 UTC, using the `AUR_KEY` secret
 

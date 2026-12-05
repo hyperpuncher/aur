@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+shopt -s nullglob
 
 # Run from the repository root as a non-root user.
 out=${1:?output directory required}
@@ -9,11 +10,19 @@ mkdir "$work/downloads" "$work/packages"
 
 # AUR is the source of the current version and packaging revision.
 query=()
-for template in */PKGBUILD.in; do
-	query+=(--data-urlencode "arg[]=${template%/PKGBUILD.in}")
+for recipe in */PKGBUILD.in */PKGBUILD; do
+	package=${recipe%/*}
+	if [[ -f $package/PKGBUILD.in && -f $package/PKGBUILD ]]; then
+		printf 'package cannot define both PKGBUILD and PKGBUILD.in: %s\n' "$package" >&2
+		exit 1
+	fi
+	query+=(--data-urlencode "arg[]=$package")
 done
-published=$(curl --fail --silent --show-error --get \
-	https://aur.archlinux.org/rpc/v5/info "${query[@]}")
+published='{"results":[]}'
+if (( ${#query[@]} )); then
+	published=$(curl --fail --silent --show-error --get \
+		https://aur.archlinux.org/rpc/v5/info "${query[@]}")
+fi
 declare -A checksums
 
 for template in */PKGBUILD.in; do
@@ -76,6 +85,24 @@ for template in */PKGBUILD.in; do
 	fi
 	makepkg --dir "$directory" --printsrcinfo > "$directory/.SRCINFO"
 	printf 'prepared %s from %s %s\n' "$package" "$repo" "$tag"
+done
+
+for recipe in */PKGBUILD; do
+	package=${recipe%/PKGBUILD}
+	directory="$work/packages/$package"
+	mkdir "$directory"
+	cp "$recipe" "$directory/PKGBUILD"
+	current=$(jq -r --arg name "$package" \
+		'[.results[] | select(.Name == $name)][0].Version // ""' <<< "$published")
+	if [[ -n $current ]]; then
+		version=${current%-*}
+		published_version=${version#*:}
+		revision=${current##*-}
+		sed -i -e "s/^pkgver=.*/pkgver=$published_version/" \
+			-e "s/^pkgrel=.*/pkgrel=$revision/" "$directory/PKGBUILD"
+	fi
+	makepkg --dir "$directory" --printsrcinfo > "$directory/.SRCINFO"
+	printf 'prepared %s\n' "$package"
 done
 
 # Do not expose partial output if a check fails.

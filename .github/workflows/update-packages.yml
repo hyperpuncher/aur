@@ -37,6 +37,7 @@ jobs:
           runuser -u builder -- bash <<'SCRIPT'
           umask 077
           mkdir -p "$HOME/.config/nvchecker"
+          shopt -s nullglob
           {
             printf '[keys]\ngithub = "%s"\n' "$GH_TOKEN"
             for config in */.nvchecker.toml; do
@@ -69,8 +70,14 @@ jobs:
                 exit 1
               fi
             fi
-            cp "$source/PKGBUILD" "$source/.SRCINFO" "$source/.nvchecker.toml" "$directory/"
-            git -C "$directory" add PKGBUILD .SRCINFO .nvchecker.toml
+            files=(PKGBUILD .SRCINFO)
+            if [[ -f $source/.nvchecker.toml ]]; then
+              files+=(.nvchecker.toml)
+            fi
+            for file in "${files[@]}"; do
+              cp "$source/$file" "$directory/$file"
+            done
+            git -C "$directory" add "${files[@]}"
             if git -C "$directory" diff --cached --quiet; then
               echo "$package is current"
               continue

@@ -7,8 +7,9 @@ root=$(dirname "$(dirname "$(realpath "${BASH_SOURCE[0]}")")")
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 mkdir "$work/repo" "$work/bin" "$work/release"
-for template in "$root"/*/PKGBUILD.in; do bash -n "$template"; done
-cp -a "$root"/nemo-speech-cpu{,-nightly}-bin "$work/repo/"
+shopt -s nullglob
+for recipe in "$root"/*/PKGBUILD.in "$root"/*/PKGBUILD; do bash -n "$recipe"; done
+cp -a "$root"/nemo-speech-cpu{,-nightly}-bin "$root"/cargo-fframes-git "$work/repo/"
 export TEST_RELEASE_DIR="$work/release" TEST_AUR_INFO="$work/aur.json" TEST_DOWNLOAD_LOG="$work/downloads.log"
 export TERM=dumb
 
@@ -135,3 +136,30 @@ snapshot="$work/output/nemo-speech-cpu-nightly-bin"
 cp "$snapshot/PKGBUILD" "$snapshot/.SRCINFO" "$snapshot/.nvchecker.toml" "$work/expected/nemo-speech-cpu-nightly-bin/"
 diff -r "$work/expected" "$work/output"
 printf 'ok: pkgctl resets a new snapshot to 1 without changing stable recipes\n'
+
+# Unpublished VCS package keeps its initial pkgver and pkgrel=1.
+(
+	# shellcheck source=/dev/null
+	source "$work/output/cargo-fframes-git/PKGBUILD"
+	[[ $pkgname == cargo-fframes-git && $pkgrel == 1 ]]
+	grep -Fxq "$(printf '\tpkgver = %s' "$pkgver")" "$work/output/cargo-fframes-git/.SRCINFO"
+	grep -Fxq "$(printf '\tpkgrel = 1')" "$work/output/cargo-fframes-git/.SRCINFO"
+	[[ ! -e $work/output/cargo-fframes-git/.nvchecker.toml ]]
+)
+
+# Published VCS package preserves AUR pkgver and pkgrel instead of bumping daily.
+cat > "$work/aur.json" <<'JSON'
+{"results":[
+  {"Name":"nemo-speech-cpu-nightly-bin","Version":"20261029.203448-1"},
+  {"Name":"cargo-fframes-git","Version":"1.4.2.r9.gabcdef1-4"}
+]}
+JSON
+prepare
+(
+	# shellcheck source=/dev/null
+	source "$work/output/cargo-fframes-git/PKGBUILD"
+	[[ $pkgver == 1.4.2.r9.gabcdef1 && $pkgrel == 4 ]]
+	grep -Fxq "$(printf '\tpkgver = 1.4.2.r9.gabcdef1')" "$work/output/cargo-fframes-git/.SRCINFO"
+	grep -Fxq "$(printf '\tpkgrel = 4')" "$work/output/cargo-fframes-git/.SRCINFO"
+)
+printf 'ok: VCS packages preserve published pkgver/pkgrel without daily bumps\n'
