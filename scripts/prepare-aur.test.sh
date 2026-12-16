@@ -14,19 +14,19 @@ export TEST_RELEASE_DIR="$work/release" TEST_AUR_INFO="$work/aur.json" TEST_DOWN
 export TERM=dumb
 
 # Only remote boundaries are replaced; pkgctl, nvchecker, and makepkg are real.
-cat > "$work/bin/curl" <<'CURL'
+cat >"$work/bin/curl" <<'CURL'
 #!/usr/bin/env bash
 set -euo pipefail
 [[ $* == *https://aur.archlinux.org/rpc/v5/info* ]]
 cat "$TEST_AUR_INFO"
 CURL
-cat > "$work/aur.json" <<'JSON'
+cat >"$work/aur.json" <<'JSON'
 {"results":[
   {"Name":"nemo-speech-cpu-bin","Version":"0.2.0-5"},
   {"Name":"nemo-speech-cpu-nightly-bin","Version":"20261028.203448-3"}
 ]}
 JSON
-cat > "$work/bin/gh" <<'GH'
+cat >"$work/bin/gh" <<'GH'
 #!/usr/bin/env bash
 set -euo pipefail
 [[ $1 == release && $2 == download ]]
@@ -46,8 +46,11 @@ GH
 chmod +x "$work/bin/curl" "$work/bin/gh"
 
 prepare() {
-	: > "$TEST_DOWNLOAD_LOG"
-	(cd "$work/repo"; PATH="$work/bin:$PATH" bash "$root/scripts/prepare-aur.sh" "$work/output")
+	: >"$TEST_DOWNLOAD_LOG"
+	(
+		cd "$work/repo"
+		PATH="$work/bin:$PATH" bash "$root/scripts/prepare-aur.sh" "$work/output"
+	)
 }
 
 for channel in 0.2.1 nightly; do
@@ -56,17 +59,20 @@ for channel in 0.2.1 nightly; do
 	directory="$work/release/NVIDIA/NeMo-Speech.cpp/$tag"
 	mkdir -p "$directory"
 	for platform in x86_64-cpu aarch64-cpu; do
-		printf '%s %s\n' "$channel" "$platform" > "$work/marker"
+		printf '%s %s\n' "$channel" "$platform" >"$work/marker"
 		tar -czf "$directory/nemo-speech-${channel}-linux-${platform}.tar.gz" -C "$work" marker
 	done
-	(cd "$directory"; sha256sum -- *.tar.gz > SHA256SUMS)
+	(
+		cd "$directory"
+		sha256sum -- *.tar.gz >SHA256SUMS
+	)
 done
 
 # nvchecker's manual source supplies local upstream fixtures without HTTP.
 for entry in 'nemo-speech-cpu-bin 0.2.1' 'nemo-speech-cpu-nightly-bin 20261028.203448'; do
-	read -r package version <<< "$entry"
+	read -r package version <<<"$entry"
 	printf '["%s"]\nsource = "manual"\nmanual = "%s"\n' "$package" "$version" \
-		> "$work/repo/$package/.nvchecker.toml"
+		>"$work/repo/$package/.nvchecker.toml"
 done
 prepare
 
@@ -75,7 +81,10 @@ for template in "$work/repo"/*/PKGBUILD.in; do
 	package=${package##*/}
 	directory="$work/output/$package"
 	version=0.2.1 rel=1
-	if [[ $package == *-nightly-bin ]]; then version=20261028.203448; rel=3; fi
+	if [[ $package == *-nightly-bin ]]; then
+		version=20261028.203448
+		rel=3
+	fi
 	(
 		# shellcheck source=/dev/null
 		source "$directory/PKGBUILD"
@@ -101,7 +110,7 @@ cp -a "$work/output" "$work/expected"
 printf 'ok: published revisions preserved; unchanged tarballs skipped; new upstream version resets pkgrel to 1\n'
 
 reject() {
-	if prepare > "$work/failure.log" 2>&1; then
+	if prepare >"$work/failure.log" 2>&1; then
 		printf 'expected failure: %s\n' "$1" >&2
 		exit 1
 	fi
@@ -113,12 +122,12 @@ reject() {
 sed -i "s/^pkgdesc=.*/pkgdesc='pending packaging change'/" "$work/repo/nemo-speech-cpu-bin/PKGBUILD.in"
 manifest="$work/release/NVIDIA/NeMo-Speech.cpp/v0.2.1/SHA256SUMS"
 cp "$manifest" "$work/checksums"
-printf '' > "$manifest"
+printf '' >"$manifest"
 reject 'missing or invalid upstream checksum'
 cp "$work/checksums" "$manifest"
 asset="$work/release/NVIDIA/NeMo-Speech.cpp/v0.2.1/nemo-speech-0.2.1-linux-x86_64-cpu.tar.gz"
 cp "$asset" "$work/archive"
-printf 'corrupt\n' >> "$asset"
+printf 'corrupt\n' >>"$asset"
 reject 'computed checksum did NOT match'
 cp "$work/archive" "$asset"
 printf 'ok: invalid downloads preserve existing output\n'
@@ -148,7 +157,7 @@ printf 'ok: pkgctl resets a new snapshot to 1 without changing stable recipes\n'
 )
 
 # Published VCS package preserves AUR pkgver and pkgrel instead of bumping daily.
-cat > "$work/aur.json" <<'JSON'
+cat >"$work/aur.json" <<'JSON'
 {"results":[
   {"Name":"nemo-speech-cpu-nightly-bin","Version":"20261029.203448-1"},
   {"Name":"cargo-fframes-git","Version":"1.4.2.r9.gabcdef1-4"}

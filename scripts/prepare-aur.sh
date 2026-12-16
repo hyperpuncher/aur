@@ -19,7 +19,7 @@ for recipe in */PKGBUILD.in */PKGBUILD; do
 	query+=(--data-urlencode "arg[]=$package")
 done
 published='{"results":[]}'
-if (( ${#query[@]} )); then
+if ((${#query[@]})); then
 	published=$(curl --fail --silent --show-error --get \
 		https://aur.archlinux.org/rpc/v5/info "${query[@]}")
 fi
@@ -30,19 +30,19 @@ for template in */PKGBUILD.in; do
 	directory="$work/packages/$package"
 	mkdir "$directory"
 	current=$(jq -r --arg name "$package" \
-		'[.results[] | select(.Name == $name)][0].Version // "0-1"' <<< "$published")
+		'[.results[] | select(.Name == $name)][0].Version // "0-1"' <<<"$published")
 	version=${current%-*}
 	published_version=${version#*:}
 	revision=${current##*-}
 	pkgbuild="$directory/PKGBUILD"
 	sed -e "s/@VERSION@/$published_version/g" -e "s/^pkgrel=.*/pkgrel=$revision/" \
-		"$template" > "$pkgbuild"
+		"$template" >"$pkgbuild"
 	cp "$package/.nvchecker.toml" "$directory/"
 	# pkgctl's spinner fails with TERM=dumb, including in headless CI.
 	TERM=xterm pkgctl version upgrade --no-update-checksums "$directory"
 
 	metadata=$(bash -c 'source "$1"; printf "%s\t%s\t%s" "$pkgver" "$url" "${_release:-v$pkgver}"' bash "$pkgbuild")
-	IFS=$'\t' read -r next_version url tag <<< "$metadata"
+	IFS=$'\t' read -r next_version url tag <<<"$metadata"
 	if [[ ! $url =~ ^https://github.com/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/?$ ]]; then
 		printf 'template url must identify a GitHub repository: %s\n' "$template" >&2
 		exit 1
@@ -56,7 +56,7 @@ for template in */PKGBUILD.in; do
 	checksums=()
 	while read -r checksum filename; do
 		checksums["$filename"]=$checksum
-	done < "$downloads/SHA256SUMS"
+	done <"$downloads/SHA256SUMS"
 
 	while read -r architecture url; do
 		filename=${url##*/}
@@ -83,7 +83,7 @@ for template in */PKGBUILD.in; do
 		printf 'unfilled template: %s\n' "$template" >&2
 		exit 1
 	fi
-	makepkg --dir "$directory" --printsrcinfo > "$directory/.SRCINFO"
+	makepkg --dir "$directory" --printsrcinfo >"$directory/.SRCINFO"
 	printf 'prepared %s from %s %s\n' "$package" "$repo" "$tag"
 done
 
@@ -93,7 +93,7 @@ for recipe in */PKGBUILD; do
 	mkdir "$directory"
 	cp "$recipe" "$directory/PKGBUILD"
 	current=$(jq -r --arg name "$package" \
-		'[.results[] | select(.Name == $name)][0].Version // ""' <<< "$published")
+		'[.results[] | select(.Name == $name)][0].Version // ""' <<<"$published")
 	if [[ -n $current ]]; then
 		version=${current%-*}
 		published_version=${version#*:}
@@ -101,7 +101,7 @@ for recipe in */PKGBUILD; do
 		sed -i -e "s/^pkgver=.*/pkgver=$published_version/" \
 			-e "s/^pkgrel=.*/pkgrel=$revision/" "$directory/PKGBUILD"
 	fi
-	makepkg --dir "$directory" --printsrcinfo > "$directory/.SRCINFO"
+	makepkg --dir "$directory" --printsrcinfo >"$directory/.SRCINFO"
 	printf 'prepared %s\n' "$package"
 done
 
