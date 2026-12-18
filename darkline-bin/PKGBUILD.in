@@ -20,7 +20,7 @@ optdepends=(
 )
 provides=("darkline=${pkgver}")
 conflicts=('darkline')
-options=('!strip' '!debug')
+options=('!debug')
 _pkgver="${pkgver/.dev./-dev-}"
 _checksums_url='https://anoma.ly/release/darkline/cli/dev/sha256sums'
 source_x86_64=("https://anoma.ly/release/darkline/files/@SHA256_X86_64@/darkline-${_pkgver}-linux-x64.tar.gz")
