@@ -9,7 +9,7 @@ trap 'rm -rf -- "$work"' EXIT
 mkdir "$work/repo" "$work/bin" "$work/release"
 shopt -s nullglob
 for recipe in "$root"/*/PKGBUILD.in "$root"/*/PKGBUILD; do bash -n "$recipe"; done
-cp -a "$root"/nemo-speech-cpu{,-nightly}-bin "$root"/cargo-fframes-git "$work/repo/"
+cp -a "$root"/nemo-speech-cpu{,-nightly}-bin "$root"/cargo-fframes-git "$root"/darkline-bin "$work/repo/"
 export TEST_RELEASE_DIR="$work/release" TEST_AUR_INFO="$work/aur.json" TEST_DOWNLOAD_LOG="$work/downloads.log"
 export TERM=dumb
 
@@ -17,8 +17,31 @@ export TERM=dumb
 cat >"$work/bin/curl" <<'CURL'
 #!/usr/bin/env bash
 set -euo pipefail
-[[ $* == *https://aur.archlinux.org/rpc/v5/info* ]]
-cat "$TEST_AUR_INFO"
+if [[ $* == *https://aur.archlinux.org/rpc/v5/info* ]]; then
+	cat "$TEST_AUR_INFO"
+	exit 0
+fi
+url= out=
+while (($#)); do
+	case $1 in
+	-o) out=$2; shift ;;
+	https://*) url=$1 ;;
+	esac
+	shift
+done
+printf 'curl %s\n' "$url" >>"$TEST_DOWNLOAD_LOG"
+case $url in
+https://anoma.ly/release/darkline/cli/dev/sha256sums)
+	cp "$TEST_RELEASE_DIR/darkline/SHA256SUMS" "$out"
+	;;
+https://anoma.ly/release/darkline/files/*/*)
+	cp "$TEST_RELEASE_DIR/darkline/${url##*/}" "$out"
+	;;
+*)
+	printf 'unexpected curl url: %s\n' "$url" >&2
+	exit 1
+	;;
+esac
 CURL
 cat >"$work/aur.json" <<'JSON'
 {"results":[
@@ -68,8 +91,18 @@ for channel in 0.2.1 nightly; do
 	)
 done
 
+mkdir -p "$work/release/darkline"
+for arch in x64 arm64; do
+	printf 'darkline %s\n' "$arch" >"$work/marker"
+	tar -czf "$work/release/darkline/darkline-0.0.0-dev-288-linux-${arch}.tar.gz" -C "$work" marker
+done
+(
+	cd "$work/release/darkline"
+	sha256sum -- *.tar.gz >SHA256SUMS
+)
+
 # nvchecker's manual source supplies local upstream fixtures without HTTP.
-for entry in 'nemo-speech-cpu-bin 0.2.1' 'nemo-speech-cpu-nightly-bin 20261028.203448'; do
+for entry in 'nemo-speech-cpu-bin 0.2.1' 'nemo-speech-cpu-nightly-bin 20261028.203448' 'darkline-bin 0.0.0.dev.288'; do
 	read -r package version <<<"$entry"
 	printf '["%s"]\nsource = "manual"\nmanual = "%s"\n' "$package" "$version" \
 		>"$work/repo/$package/.nvchecker.toml"
@@ -84,6 +117,8 @@ for template in "$work/repo"/*/PKGBUILD.in; do
 	if [[ $package == *-nightly-bin ]]; then
 		version=20261028.203448
 		rel=3
+	elif [[ $package == darkline-bin ]]; then
+		version=0.0.0.dev.288
 	fi
 	(
 		# shellcheck source=/dev/null
@@ -95,8 +130,12 @@ for template in "$work/repo"/*/PKGBUILD.in; do
 			declare -n sources="source_$architecture" hashes="sha256sums_$architecture"
 			entry=${sources[0]}
 			url=${entry#*::}
-			asset="$work/release/${url#https://github.com/}"
-			asset=${asset/\/releases\/download/}
+			if [[ $package == darkline-bin ]]; then
+				asset="$work/release/darkline/${url##*/}"
+			else
+				asset="$work/release/${url#https://github.com/}"
+				asset=${asset/\/releases\/download/}
+			fi
 			hash=$(sha256sum "$asset")
 			[[ ${hashes[0]} == "${hash%% *}" ]]
 			grep -Fxq "$(printf '\tsource_%s = %s' "$architecture" "$entry")" "$directory/.SRCINFO"
