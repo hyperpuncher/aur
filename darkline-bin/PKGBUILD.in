@@ -20,11 +20,9 @@ optdepends=(
 )
 provides=("darkline=${pkgver}")
 conflicts=('darkline')
-options=('!debug')
-_pkgver="${pkgver/.dev./-dev-}"
-_checksums_url='https://anoma.ly/release/darkline/cli/dev/sha256sums'
-source_x86_64=("https://anoma.ly/release/darkline/files/@SHA256_X86_64@/darkline-${_pkgver}-linux-x64.tar.gz")
-source_aarch64=("https://anoma.ly/release/darkline/files/@SHA256_AARCH64@/darkline-${_pkgver}-linux-arm64.tar.gz")
+options=('!strip' '!debug')
+source_x86_64=("${url}/releases/download/v${pkgver}/darkline-${pkgver}-linux-x64.tar.gz")
+source_aarch64=("${url}/releases/download/v${pkgver}/darkline-${pkgver}-linux-arm64.tar.gz")
 sha256sums_x86_64=('@SHA256_X86_64@')
 sha256sums_aarch64=('@SHA256_AARCH64@')
 
