@@ -1,6 +1,6 @@
 # aur
 
-my AUR package templates and daily update automation.
+my AUR package templates and scheduled update automation.
 generated recipes and version history live in AUR.
 
 `pkgctl` and `nvchecker` check upstream versions and reset `pkgrel` on upgrades.
@@ -13,7 +13,7 @@ unchanged recipes are not pushed.
 - `<package-name>/PKGBUILD`: VCS (`-git`) or static packages (published only when packaging changes; no daily `pkgver` bumps)
 - placeholders for `.in` templates: `@VERSION@`, `@SHA256_X86_64@`, `@SHA256_AARCH64@`
 - templates keep `pkgrel=1`; published revisions are managed automatically
-- publication: daily at 06:23 UTC, using the `AUR_KEY` secret
+- publication: every 6 hours (`23 */6 * * *` UTC), using the `AUR_KEY` secret
 
 local generation, without publication, needs `devtools`, `nvchecker`, `python-jq`,
 and `github-cli`:
