@@ -41,45 +41,58 @@ for template in */PKGBUILD.in; do
 	# pkgctl's spinner fails with TERM=dumb, including in headless CI.
 	TERM=xterm pkgctl version upgrade --no-update-checksums "$directory"
 
-	metadata=$(bash -c 'source "$1"; printf "%s\t%s\t%s" "$pkgver" "$url" "${_release:-v$pkgver}"' bash "$pkgbuild")
-	IFS=$'\t' read -r next_version url tag <<<"$metadata"
+	metadata=$(bash -c 'source "$1"; printf "%s\t%s\t%s\t%s" "$pkgver" "$url" "${_release:-v$pkgver}" "${source[0]:-}"' bash "$pkgbuild")
+	IFS=$'\t' read -r next_version url tag source_entry <<<"$metadata"
 	if [[ ! $url =~ ^https://github.com/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/?$ ]]; then
 		printf 'template url must identify a GitHub repository: %s\n' "$template" >&2
 		exit 1
 	fi
 	repo=${BASH_REMATCH[1]}
 	downloads="$work/downloads/$repo/$tag"
-	if [[ ! -f $downloads/SHA256SUMS ]]; then
+	if [[ -n $source_entry ]]; then
+		asset_url=${source_entry#*::}
+		filename=${source_entry%%::*}
+		filename=${filename##*/}
 		mkdir -p "$downloads"
-		gh release download "$tag" --repo "$repo" --pattern SHA256SUMS --dir "$downloads"
-	fi
-	checksums=()
-	while read -r checksum filename; do
-		checksums["$filename"]=$checksum
-	done <"$downloads/SHA256SUMS"
+		if [[ ! -f $downloads/$filename ]]; then
+			curl --fail --silent --show-error --location "$asset_url" -o "$downloads/$filename"
+		fi
+		checksum=$(sha256sum "$downloads/$filename")
+		checksum=${checksum%% *}
+		sed -i "s/@SHA256@/$checksum/g" "$pkgbuild"
+	else
+		if [[ ! -f $downloads/SHA256SUMS ]]; then
+			mkdir -p "$downloads"
+			gh release download "$tag" --repo "$repo" --pattern SHA256SUMS --dir "$downloads"
+		fi
+		checksums=()
+		while read -r checksum filename; do
+			checksums["$filename"]=$checksum
+		done <"$downloads/SHA256SUMS"
 
-	while read -r architecture url; do
-		filename=${url##*/}
-		checksum=${checksums[$filename]:-}
-		if [[ ! $checksum =~ ^[[:xdigit:]]{64}$ ]]; then
-			printf 'missing or invalid upstream checksum: %s\n' "$filename" >&2
-			exit 1
-		fi
-		if [[ $next_version != "$published_version" ]]; then
-			if [[ ! -f $downloads/$filename ]]; then
-				gh release download "$tag" --repo "$repo" --pattern "$filename" --dir "$downloads"
+		while read -r architecture url; do
+			filename=${url##*/}
+			checksum=${checksums[$filename]:-}
+			if [[ ! $checksum =~ ^[[:xdigit:]]{64}$ ]]; then
+				printf 'missing or invalid upstream checksum: %s\n' "$filename" >&2
+				exit 1
 			fi
-			printf '%s  %s\n' "$checksum" "$downloads/$filename" | sha256sum --check
-		fi
-		sed -i "s/@SHA256_${architecture^^}@/$checksum/g" "$pkgbuild"
-	done < <(bash -c '
-		source "$1"
-		for architecture in "${arch[@]}"; do
-			declare -n sources="source_${architecture}"
-			printf "%s %s\n" "$architecture" "${sources[0]}"
-		done
-	' bash "$pkgbuild")
-	if [[ $(<"$pkgbuild") =~ @(VERSION|SHA256_[A-Z0-9_]+)@ ]]; then
+			if [[ $next_version != "$published_version" ]]; then
+				if [[ ! -f $downloads/$filename ]]; then
+					gh release download "$tag" --repo "$repo" --pattern "$filename" --dir "$downloads"
+				fi
+				printf '%s  %s\n' "$checksum" "$downloads/$filename" | sha256sum --check
+			fi
+			sed -i "s/@SHA256_${architecture^^}@/$checksum/g" "$pkgbuild"
+		done < <(bash -c '
+			source "$1"
+			for architecture in "${arch[@]}"; do
+				declare -n sources="source_${architecture}"
+				printf "%s %s\n" "$architecture" "${sources[0]}"
+			done
+		' bash "$pkgbuild")
+	fi
+	if [[ $(<"$pkgbuild") =~ @(VERSION|SHA256(_[A-Z0-9_]+)?)@ ]]; then
 		printf 'unfilled template: %s\n' "$template" >&2
 		exit 1
 	fi

@@ -9,7 +9,7 @@ trap 'rm -rf -- "$work"' EXIT
 mkdir "$work/repo" "$work/bin" "$work/release"
 shopt -s nullglob
 for recipe in "$root"/*/PKGBUILD.in "$root"/*/PKGBUILD; do bash -n "$recipe"; done
-cp -a "$root"/nemo-speech-cpu{,-nightly}-bin "$root"/cargo-fframes-git "$work/repo/"
+cp -a "$root"/nemo-speech-cpu{,-nightly}-bin "$root"/cargo-fframes-git "$root"/voxl "$work/repo/"
 export TEST_RELEASE_DIR="$work/release" TEST_AUR_INFO="$work/aur.json" TEST_DOWNLOAD_LOG="$work/downloads.log"
 export TERM=dumb
 
@@ -17,8 +17,21 @@ export TERM=dumb
 cat >"$work/bin/curl" <<'CURL'
 #!/usr/bin/env bash
 set -euo pipefail
-[[ $* == *https://aur.archlinux.org/rpc/v5/info* ]]
-cat "$TEST_AUR_INFO"
+if [[ $* == *https://aur.archlinux.org/rpc/v5/info* ]]; then
+	cat "$TEST_AUR_INFO"
+	exit 0
+fi
+url= out=
+while (($#)); do
+	case $1 in
+	-o) out=$2; shift ;;
+	https://*) url=$1 ;;
+	esac
+	shift
+done
+asset="$TEST_RELEASE_DIR/${url#https://github.com/}"
+asset=${asset/\/archive\/refs\/tags/}
+cp "$asset" "$out"
 CURL
 cat >"$work/aur.json" <<'JSON'
 {"results":[
@@ -68,8 +81,12 @@ for channel in 0.2.1 nightly; do
 	)
 done
 
+mkdir -p "$work/release/tembo/voxl"
+printf 'voxl 0.4.1\n' >"$work/marker"
+tar -czf "$work/release/tembo/voxl/v0.4.1.tar.gz" -C "$work" marker
+
 # nvchecker's manual source supplies local upstream fixtures without HTTP.
-for entry in 'nemo-speech-cpu-bin 0.2.1' 'nemo-speech-cpu-nightly-bin 20261028.203448'; do
+for entry in 'nemo-speech-cpu-bin 0.2.1' 'nemo-speech-cpu-nightly-bin 20261028.203448' 'voxl 0.4.1'; do
 	read -r package version <<<"$entry"
 	printf '["%s"]\nsource = "manual"\nmanual = "%s"\n' "$package" "$version" \
 		>"$work/repo/$package/.nvchecker.toml"
@@ -84,6 +101,8 @@ for template in "$work/repo"/*/PKGBUILD.in; do
 	if [[ $package == *-nightly-bin ]]; then
 		version=20261028.203448
 		rel=3
+	elif [[ $package == voxl ]]; then
+		version=0.4.1
 	fi
 	(
 		# shellcheck source=/dev/null
@@ -91,17 +110,28 @@ for template in "$work/repo"/*/PKGBUILD.in; do
 		[[ $pkgname == "$package" && $pkgver == "$version" && $pkgrel == "$rel" ]]
 		grep -Fxq "$(printf '\tpkgver = %s' "$version")" "$directory/.SRCINFO"
 		grep -Fxq "$(printf '\tpkgrel = %s' "$rel")" "$directory/.SRCINFO"
-		for architecture in "${arch[@]}"; do
-			declare -n sources="source_$architecture" hashes="sha256sums_$architecture"
-			entry=${sources[0]}
+		if [[ -n ${source[0]:-} ]]; then
+			entry=${source[0]}
 			url=${entry#*::}
 			asset="$work/release/${url#https://github.com/}"
-			asset=${asset/\/releases\/download/}
+			asset=${asset/\/archive\/refs\/tags/}
 			hash=$(sha256sum "$asset")
-			[[ ${hashes[0]} == "${hash%% *}" ]]
-			grep -Fxq "$(printf '\tsource_%s = %s' "$architecture" "$entry")" "$directory/.SRCINFO"
-			grep -Fxq "$(printf '\tsha256sums_%s = %s' "$architecture" "${hash%% *}")" "$directory/.SRCINFO"
-		done
+			[[ ${sha256sums[0]} == "${hash%% *}" ]]
+			grep -Fxq "$(printf '\tsource = %s' "$entry")" "$directory/.SRCINFO"
+			grep -Fxq "$(printf '\tsha256sums = %s' "${hash%% *}")" "$directory/.SRCINFO"
+		else
+			for architecture in "${arch[@]}"; do
+				declare -n sources="source_$architecture" hashes="sha256sums_$architecture"
+				entry=${sources[0]}
+				url=${entry#*::}
+				asset="$work/release/${url#https://github.com/}"
+				asset=${asset/\/releases\/download/}
+				hash=$(sha256sum "$asset")
+				[[ ${hashes[0]} == "${hash%% *}" ]]
+				grep -Fxq "$(printf '\tsource_%s = %s' "$architecture" "$entry")" "$directory/.SRCINFO"
+				grep -Fxq "$(printf '\tsha256sums_%s = %s' "$architecture" "${hash%% *}")" "$directory/.SRCINFO"
+			done
+		fi
 	)
 done
 grep -Fxq 'NVIDIA/NeMo-Speech.cpp v0.2.1 nemo-speech-0.2.1-linux-x86_64-cpu.tar.gz' "$TEST_DOWNLOAD_LOG"
