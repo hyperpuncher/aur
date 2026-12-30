@@ -63,7 +63,11 @@ for template in */PKGBUILD.in; do
 	else
 		if [[ ! -f $downloads/SHA256SUMS ]]; then
 			mkdir -p "$downloads"
-			gh release download "$tag" --repo "$repo" --pattern SHA256SUMS --dir "$downloads"
+			if ! gh release download "$tag" --repo "$repo" --pattern SHA256SUMS --dir "$downloads" 2>/dev/null; then
+				gh api "repos/$repo/releases/tags/$tag" \
+					--jq '.assets[] | select(.digest != null) | "\(.digest | sub("^sha256:"; ""))  \(.name)"' \
+					>"$downloads/SHA256SUMS"
+			fi
 		fi
 		checksums=()
 		while read -r checksum filename; do

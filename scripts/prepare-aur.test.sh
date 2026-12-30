@@ -9,7 +9,7 @@ trap 'rm -rf -- "$work"' EXIT
 mkdir "$work/repo" "$work/bin" "$work/release"
 shopt -s nullglob
 for recipe in "$root"/*/PKGBUILD.in "$root"/*/PKGBUILD; do bash -n "$recipe"; done
-cp -a "$root"/nemo-speech-cpu{,-nightly}-bin "$root"/cargo-fframes-git "$root"/voxl "$work/repo/"
+cp -a "$root"/nemo-speech-cpu{,-nightly}-bin "$root"/cargo-fframes-git "$root"/voxl "$root"/stable-diffusion.cpp-cuda-bin "$work/repo/"
 export TEST_RELEASE_DIR="$work/release" TEST_AUR_INFO="$work/aur.json" TEST_DOWNLOAD_LOG="$work/downloads.log"
 export TERM=dumb
 
@@ -42,6 +42,17 @@ JSON
 cat >"$work/bin/gh" <<'GH'
 #!/usr/bin/env bash
 set -euo pipefail
+if [[ $1 == api ]]; then
+	endpoint=$2
+	repo=${endpoint#repos/}
+	repo=${repo%/releases/tags/*}
+	tag=${endpoint##*/}
+	(
+		cd "$TEST_RELEASE_DIR/$repo/$tag"
+		sha256sum -- *
+	)
+	exit 0
+fi
 [[ $1 == release && $2 == download ]]
 tag=$3
 pattern= directory= repo=
@@ -85,8 +96,11 @@ mkdir -p "$work/release/tembo/voxl"
 printf 'voxl 0.4.1\n' >"$work/marker"
 tar -czf "$work/release/tembo/voxl/v0.4.1.tar.gz" -C "$work" marker
 
+mkdir -p "$work/release/leejet/stable-diffusion.cpp/master-1352-400a530"
+printf 'sd cuda12\n' >"$work/release/leejet/stable-diffusion.cpp/master-1352-400a530/sd-master-400a530-bin-Linux-Ubuntu-24.04-x86_64-cuda12.zip"
+
 # nvchecker's manual source supplies local upstream fixtures without HTTP.
-for entry in 'nemo-speech-cpu-bin 0.2.1' 'nemo-speech-cpu-nightly-bin 20261028.203448' 'voxl 0.4.1'; do
+for entry in 'nemo-speech-cpu-bin 0.2.1' 'nemo-speech-cpu-nightly-bin 20261028.203448' 'voxl 0.4.1' 'stable-diffusion.cpp-cuda-bin 1352.400a530'; do
 	read -r package version <<<"$entry"
 	printf '["%s"]\nsource = "manual"\nmanual = "%s"\n' "$package" "$version" \
 		>"$work/repo/$package/.nvchecker.toml"
@@ -103,6 +117,8 @@ for template in "$work/repo"/*/PKGBUILD.in; do
 		rel=3
 	elif [[ $package == voxl ]]; then
 		version=0.4.1
+	elif [[ $package == stable-diffusion.cpp-cuda-bin ]]; then
+		version=1352.400a530
 	fi
 	(
 		# shellcheck source=/dev/null
